@@ -19,6 +19,8 @@ from pyaerocom.scripts.cams2_82.config import (
     make_EEA_entry,
     make_EPROFILE_entry,
     make_ICOS_entry,
+    make_AirNow_entry,
+    make_CNEMC_entry,
     make_model_entry,
     make_openAQ_entry,
 )
@@ -35,6 +37,8 @@ DEFAULT_AERONET_PATH = Path("/lustre/storeB/users/danielh/cams282/src/")
 DEFAULT_OPENAQ_PATH = Path("/lustre/storeB/users/danielh/cams282/src/openaq/")
 DEFAULT_VPROFILES_PATH = Path("/lustre/storeB/project/fou/kl/v-profiles")
 DEFAULT_ICOS_PATH = Path("/lustre/storeB/project/aerocom/aerocom1/AEROCOM_OBSDATA/ICOS/NRT/")
+DEFAULT_AIRNOW_PATH = Path("/lustre/storeB/project/aerocom/aerocom1/AEROCOM_OBSDATA/AirNow_NRT/download")
+DEFAULT_CNEMC_PATH = Path("/lustre/storeB/project/aerocom/aerocom1/AEROCOM_OBSDATA/CNEMC_NRT/download")
 VPROFILES_EXCLUDE_LIST = [
     "AP_0-20000-0-03808-C",
     "AP_0-20000-0-07014-A",
@@ -100,12 +104,13 @@ def make_config(
     model_path: Path,
     eea_path: Path,
     icos_path: Path,
+    airnow_path: Path,
+    cnemc_path: Path,
     aeronet_path: Path,
     openaq_path: Path,
     vprofiles_path: Path,
     data_path: Path,
     coldata_path: Path,
-    
     id: str,
     name: str,
     description: str,
@@ -123,6 +128,8 @@ def make_config(
     )
 
     obs_dates = date_range(start_date, end_date)
+    cfg["obs_cfg"]["CNEMC"] = make_CNEMC_entry(start_date, end_date, cnemc_path)
+    cfg["obs_cfg"]["AirNow"] = make_AirNow_entry(start_date, end_date, airnow_path)
     cfg["obs_cfg"]["EPROFILE"] = make_EPROFILE_entry(start_date, end_date, vprofiles_path)
     cfg["obs_cfg"]["EPROFILE"]["read_opts_ungridded"]["files"] = [  # type:ignore[index]
         str(p)
@@ -167,6 +174,12 @@ def run(
     ),
     icos_obs_path: Path = typer.Option(
         DEFAULT_ICOS_PATH, exists=True, readable=True, help="path to observation data"
+    ),
+    airnow_obs_path: Path = typer.Option(
+        DEFAULT_AIRNOW_PATH, exists=True, readable=True, help="path to AirNow observation data"
+    ),
+    cnemc_obs_path: Path = typer.Option(
+        DEFAULT_CNEMC_PATH, exists=True, readable=True, help="path to CNEMC observation data"
     ),
     aeronet_obs_path: Path = typer.Option(
         DEFAULT_AERONET_PATH, exists=True, readable=True, help="path to observation data"
@@ -229,24 +242,22 @@ def run(
     cfg = make_config(
         start_date,
         end_date,
-        
         model_path,
         eea_obs_path,
         icos_obs_path,
+        airnow_obs_path,
+        cnemc_obs_path,
         aeronet_obs_path,
         openaq_obs_path,
         vprofiles_path,
         data_path,
         coldata_path,
-        
         id,
         name,
         description,
-        
         only_map,
         add_map,
         add_seasons,
-        
     )
 
     # we do not want the cache produced in previous runs to be silently cleared
