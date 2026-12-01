@@ -47,6 +47,31 @@ import pathlib
 logger = logging.getLogger(__name__)
 
 
+def _bucket_fs(bucket_is_public: bool):
+    """Create the s3fs filesystem used for buckets (anonymous access if the bucket is public)."""
+    import s3fs
+
+    return s3fs.S3FileSystem(anon=True) if bucket_is_public else s3fs.S3FileSystem()
+
+
+def _bucket_path(path: str) -> str:
+    """Strip the ``s3://`` scheme and trailing slashes, giving ``bucket/key`` as used by s3fs."""
+    return str(path).removeprefix("s3://").rstrip("/")
+
+
+def _open_dataset(
+    path: str, is_bucket: bool = False, bucket_is_public: bool = False, **kwargs
+) -> xr.Dataset:
+    """Lazily open a netcdf file, or a Zarr store if ``is_bucket`` is True."""
+    if not is_bucket:
+        return xr.open_dataset(path, **kwargs)
+    mapper = _bucket_fs(bucket_is_public).get_mapper(_bucket_path(path))
+    try:
+        return xr.open_zarr(mapper, consolidated=True, **kwargs)
+    except Exception:  # stores without consolidated metadata
+        return xr.open_zarr(mapper, consolidated=False, **kwargs)
+
+
 class ReadMscwCtm(GriddedReader):
     """
     Class for reading model output from the EMEP MSC-W chemical transport model.
@@ -68,6 +93,12 @@ class ReadMscwCtm(GriddedReader):
         pattern and will be expanded to (hour|day|month|fullrun). This is recommended, as
         the presence of these strings are used to derive ts_type, which is currently necessary
         for reading.
+    is_bucket : bool, optional
+        If True, ``data_dir`` is a bucket (``s3://bucket/prefix`` or ``bucket/prefix``) holding
+        ``Base_{freq}.zarr`` Zarr stores, either directly or in year subfolders.
+    bucket_is_public : bool, optional
+        If True, the bucket is accessed anonymously. Otherwise the default s3fs/AWS credentials
+        are used (e.g. ``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``, ``AWS_ENDPOINT_URL``).
 
     Attributes
     ----------
@@ -218,6 +249,8 @@ class ReadMscwCtm(GriddedReader):
         data_dir: str | None = None
         file_pattern: re.Pattern
         ts_type: str | None = None
+        is_bucket: bool = False
+        bucket_is_public: bool = False
 
     class _FixMissingVars:
         """
@@ -262,11 +295,15 @@ class ReadMscwCtm(GriddedReader):
         data_dir: str | None = None,
         *,
         file_pattern: str | None = None,
+        is_bucket: bool = False,
+        bucket_is_public: bool = False,
         **kwargs,
     ):
         # opened dataset (for performance boost), will be reset if data_dir is
         # changed
         self._private = self._PrivateFields()
+        self._private.is_bucket = is_bucket
+        self._private.bucket_is_public = bucket_is_public
 
         self.var_map = emep_variables()
         if "emep_vars" in kwargs:
@@ -282,8 +319,9 @@ class ReadMscwCtm(GriddedReader):
                 logger.warning(f"New map {new_map} is not a dict. Skipping")
 
         if file_pattern is None:
-            # Pattern for the 'Base_{freq}.nc' default strategy.
-            file_pattern = rf"^Base_({'|'.join(self.FREQ_CODES.keys())}).nc$"
+            # Pattern for the 'Base_{freq}.nc' default strategy ('.zarr' stores in buckets).
+            extension = "zarr" if is_bucket else "nc"
+            file_pattern = rf"^Base_({'|'.join(self.FREQ_CODES.keys())}).{extension}$"
         elif isinstance(file_pattern, str):
             file_pattern = file_pattern.format(freq=f"({'|'.join(self.FREQ_CODES.keys())})")
         else:
@@ -304,7 +342,7 @@ class ReadMscwCtm(GriddedReader):
         )
 
         if data_dir is not None:
-            if not isinstance(data_dir, str) or not os.path.exists(data_dir):
+            if not isinstance(data_dir, str) or (not is_bucket and not os.path.exists(data_dir)):
                 raise FileNotFoundError(f"{data_dir}")
 
             self._data_dir = data_dir
@@ -346,6 +384,8 @@ class ReadMscwCtm(GriddedReader):
 
         """
         dd = self._data_dir
+        if self._private.is_bucket:
+            return self._get_trend_folders_from_bucket()
 
         folders: list[str] = []
         yrs: list[int] = []
@@ -380,10 +420,44 @@ class ReadMscwCtm(GriddedReader):
             folders = [d for _, d in sorted(zip(yrs, folders))]
         return list(set(folders))
 
+    def _bucket_listdir(self, path: str) -> list[str]:
+        """Names of the entries (files, folders and zarr stores) directly under ``path`` in the bucket."""
+        fs = _bucket_fs(self._private.bucket_is_public)
+        return [p.rstrip("/").rsplit("/", 1)[-1] for p in fs.ls(_bucket_path(path), detail=False)]
+
+    def _get_trend_folders_from_bucket(self):
+        """Bucket version of :meth:`_get_trend_folders_from_folder`.
+
+        Zarr stores look like folders in a bucket, so year folders are the entries with a year in
+        the name that are not ``.zarr`` stores themselves.
+        """
+        dd = _bucket_path(self._data_dir)
+        folders: list[str] = []
+        yrs: list[int] = []
+        for d in self._bucket_listdir(dd):
+            m = re.match(self.YEAR_PATTERN, d)
+            if m is None or d.endswith(".zarr"):
+                continue
+            if any(self._private.file_pattern.match(f) for f in self._bucket_listdir(f"{dd}/{d}")):
+                yrs.append(int(m.group(1)))
+                folders.append(f"{dd}/{d}")
+
+        if len(folders) == 0:  # no trends, use the bucket/prefix itself
+            if not any(self._private.file_pattern.match(f) for f in self._bucket_listdir(dd)):
+                raise FileNotFoundError(
+                    f"no files matching {self._private.file_pattern} found in {dd}"
+                )
+            return [dd]
+        return list(set(d for _, d in sorted(zip(yrs, folders))))
+
     @staticmethod
     @functools.cache
-    def _get_year_from_nc(filename: str) -> int:
-        with xr.open_dataset(filename, decode_timedelta=True) as nc:
+    def _get_year_from_nc(
+        filename: str, is_bucket: bool = False, bucket_is_public: bool = False
+    ) -> int:
+        with _open_dataset(
+            filename, is_bucket, bucket_is_public, decode_timedelta=True
+        ) as nc:
             return np.mean(nc["time"][:]).data.astype("datetime64[Y]").astype(int) + 1970
 
     def _get_yrs_from_filepaths(self) -> list[str]:
@@ -396,7 +470,9 @@ class ReadMscwCtm(GriddedReader):
         yrs = []
         for fp in fps:
             try:
-                yr = ReadMscwCtm._get_year_from_nc(fp)
+                yr = ReadMscwCtm._get_year_from_nc(
+                    fp, self._private.is_bucket, self._private.bucket_is_public
+                )
             except Exception as ex:
                 raise ValueError(f"Could not find any year in {fp}: {ex}")
             yrs.append(str(yr))
@@ -431,7 +507,9 @@ class ReadMscwCtm(GriddedReader):
                 continue
 
             try:
-                yr = ReadMscwCtm._get_year_from_nc(path)
+                yr = ReadMscwCtm._get_year_from_nc(
+                    path, self._private.is_bucket, self._private.bucket_is_public
+                )
             except Exception as ex:
                 raise ValueError(f"Could not find any year in {path}: {ex}")
 
@@ -468,7 +546,7 @@ class ReadMscwCtm(GriddedReader):
     def _data_dir(self, val: str):
         if val is None:
             raise ValueError(f"Data dir {val} needs to be a dictionary or a file")
-        if not os.path.isdir(val):
+        if not self._private.is_bucket and not os.path.isdir(val):
             raise FileNotFoundError(val)
         self._private.data_dir = val
         self._private.filedata = None
@@ -539,13 +617,20 @@ class ReadMscwCtm(GriddedReader):
             list of file matches
 
         """
-        files: list[str] = [str(p) for p in pathlib.Path(data_dir).iterdir() if p.is_file()]
-
-        matches = [
-            str(p)
-            for p in pathlib.Path(data_dir).iterdir()
-            if self._private.file_pattern.match(p.name) is not None
-        ]
+        if self._private.is_bucket:
+            files = self._bucket_listdir(data_dir)
+            matches = [
+                f"{_bucket_path(data_dir)}/{name}"
+                for name in files
+                if self._private.file_pattern.match(name) is not None
+            ]
+        else:
+            files = [str(p) for p in pathlib.Path(data_dir).iterdir() if p.is_file()]
+            matches = [
+                str(p)
+                for p in pathlib.Path(data_dir).iterdir()
+                if self._private.file_pattern.match(p.name) is not None
+            ]
         if len(matches) == 0:
             raise FileNotFoundError(
                 f"No valid model files could be found in {data_dir} for any of the "
@@ -632,7 +717,13 @@ class ReadMscwCtm(GriddedReader):
             start_date = None
             end_date = None
             for fp in fps:
-                with xr.open_dataset(fp, decode_timedelta=True, chunks={"time": 24}) as nc:
+                with _open_dataset(
+                    fp,
+                    self._private.is_bucket,
+                    self._private.bucket_is_public,
+                    decode_timedelta=True,
+                    chunks={"time": 24},
+                ) as nc:
                     file_start_date = nc["time"][:].data.min()
                     file_end_date = nc["time"][:].data.max()
 
@@ -647,14 +738,31 @@ class ReadMscwCtm(GriddedReader):
         logger.info(f"Opening {fps}")
         # join="exact" became new default in xarray 2025.08.0 with `use_new_combine_kwarg_defaults`
         # use join="outer" since trend-runs might not be 100% homogeneous
-        ds = xr.open_mfdataset(
-            fps,
-            preprocess=self._FixMissingVars(),
-            chunks={"time": 24},
-            decode_timedelta=True,
-            combine="by_coords",
-            join="outer",
-        )
+        if self._private.is_bucket:
+            # open_mfdataset does not take zarr stores on a bucket filesystem: open each and combine
+            preprocess = self._FixMissingVars()
+            datasets = [
+                preprocess(
+                    _open_dataset(
+                        fp,
+                        True,
+                        self._private.bucket_is_public,
+                        chunks={"time": 24},
+                        decode_timedelta=True,
+                    )
+                )
+                for fp in sorted(fps)
+            ]
+            ds = xr.combine_by_coords(datasets, join="outer")
+        else:
+            ds = xr.open_mfdataset(
+                fps,
+                preprocess=self._FixMissingVars(),
+                chunks={"time": 24},
+                decode_timedelta=True,
+                combine="by_coords",
+                join="outer",
+            )
 
         self._private.filedata = ds
 

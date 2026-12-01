@@ -607,3 +607,40 @@ def test_reader_read_deposition():
     file_path = Path("~/MyPyaerocom/testdata-minimal/modeldata/EMEP_DEPOSITION/").expanduser()
     reader = ReadMscwCtm(data_dir=str(file_path))
     reader.read_var("dryrdn", ts_type="monthly")
+
+
+@pytest.fixture()
+def local_bucket(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_emep: dict[str, str]
+) -> str:
+    """Zarr copies of the EMEP test files in year folders; a local filesystem stands in for S3."""
+    import fsspec
+
+    import pyaerocom.io.mscw_ctm.reader as reader_module
+
+    src = path_emep["daily"]
+    store = tmp_path / "bucket" / "EMEP" / "2017" / "Base_day.zarr"
+    store.parent.mkdir(parents=True)
+    with xr.open_dataset(src, decode_timedelta=True) as ds:
+        ds.to_zarr(store, consolidated=False)
+    monkeypatch.setattr(reader_module, "_bucket_fs", lambda public: fsspec.filesystem("file"))
+    return str(tmp_path / "bucket" / "EMEP")
+
+
+def test_ReadMscwCtm_bucket(local_bucket: str):
+    reader = ReadMscwCtm(data_id="EMEP", data_dir=local_bucket, is_bucket=True)
+    assert reader.ts_types == ["daily"]
+    assert reader.years_avail == ["2017"]
+    data = reader.read_var("vmro3", "daily")
+    assert isinstance(data, GriddedData)
+    assert data.ts_type == "daily"
+
+
+def test_ReadMscwCtm_bucket_without_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import fsspec
+
+    import pyaerocom.io.mscw_ctm.reader as reader_module
+
+    monkeypatch.setattr(reader_module, "_bucket_fs", lambda public: fsspec.filesystem("file"))
+    with pytest.raises(FileNotFoundError):
+        ReadMscwCtm(data_dir=str(tmp_path), is_bucket=True)

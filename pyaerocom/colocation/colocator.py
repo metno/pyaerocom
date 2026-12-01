@@ -59,7 +59,7 @@ class Colocator:
     }
 
     MODELS_WITH_KWARGS = [ReadMscwCtm]
-    MODELS_WITH_S3_SUPPORT = [ReadGridded]
+    MODELS_WITH_S3_SUPPORT = [ReadGridded, ReadMscwCtm]
 
     STATUS_CODES: dict[int, str] = {
         1: "SUCCESS ✅",
