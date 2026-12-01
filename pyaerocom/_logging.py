@@ -31,12 +31,15 @@ class MemUsageFilter(logging.Filter):
     """
 
     def filter(self, record):
-        mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-        curmem = psutil.Process().memory_info().rss / (1024 * 1024)
-        if mem < 1024:
-            record.mem_usage = f"{curmem:.0f}/{mem:.0f}M"
-        else:
-            record.mem_usage = f"{curmem / 1024:.1f}/{mem / 1024:.1f}G"
+        try:
+            mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+            curmem = psutil.Process().memory_info().rss / (1024 * 1024)
+            if mem < 1024:
+                record.mem_usage = f"{curmem:.0f}/{mem:.0f}M"
+            else:
+                record.mem_usage = f"{curmem / 1024:.1f}/{mem / 1024:.1f}G"
+        except Exception:
+            record.mem_usage = "n/a"
         return True
 
 

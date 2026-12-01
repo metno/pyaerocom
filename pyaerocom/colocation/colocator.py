@@ -59,6 +59,7 @@ class Colocator:
     }
 
     MODELS_WITH_KWARGS = [ReadMscwCtm]
+    MODELS_WITH_S3_SUPPORT = [ReadGridded]
 
     STATUS_CODES: dict[int, str] = {
         1: "SUCCESS ✅",
@@ -640,8 +641,8 @@ class Colocator:
         """
         filtered, ts_types = {}, {}
         for mvar, ovar in var_matches.items():
+            mdata = self.get_model_data(mvar)
             try:
-                mdata = self.get_model_data(mvar)
                 filtered[mvar] = ovar
                 ts_types[mvar] = mdata.ts_type
             except Exception as e:
@@ -694,10 +695,19 @@ class Colocator:
         if data_dir_in is not None:
             data_dir = data_dir_in
         reader_class = self._get_gridded_reader_class(what=what)
-        if what == "model" and reader_class in self.MODELS_WITH_KWARGS:
-            reader = reader_class(
-                data_id=data_id, data_dir=data_dir, **self.colocation_setup.model_kwargs
+        kwargs = {}
+        if reader_class in self.MODELS_WITH_KWARGS:
+            kwargs.update(self.colocation_setup.model_kwargs)
+        if reader_class in self.MODELS_WITH_S3_SUPPORT:
+            kwargs.update(
+                {
+                    "is_bucket": self.colocation_setup.is_bucket,
+                    "bucket_is_public": self.colocation_setup.bucket_is_public,
+                }
             )
+        if what == "model":
+            reader = reader_class(data_id=data_id, data_dir=data_dir, **kwargs)
+
         else:
             reader = reader_class(data_id=data_id, data_dir=data_dir)
         return reader

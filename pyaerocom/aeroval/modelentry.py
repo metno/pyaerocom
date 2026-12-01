@@ -40,6 +40,10 @@ class ModelEntry(BaseModel):
         `vars_required` (list of required variables for computation of var
         and `fun` (method that takes list of read data objects and computes
         and returns var)
+    is_bucket: bool
+        indicates whether the model data is stored in an S3 bucket.
+    bucket_is_public: bool
+        indicates whether the S3 bucket is public.
     """
 
     ##   Pydantic ConfigDict
@@ -60,6 +64,8 @@ class ModelEntry(BaseModel):
     # attributes previously given as kwargs used in CAMS2_83
     gridded_reader_id: dict[str, str] = {"model": "ReadGridded", "obs": "ReadGridded"}
     model_kwargs: dict = {}
+    is_bucket: bool = False
+    bucket_is_public: bool = False
 
     @property
     def aux_funs_required(self):

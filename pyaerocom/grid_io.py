@@ -90,6 +90,7 @@ class GridIO:
 
     def __init__(self, **kwargs):
         self.FILE_TYPE = ".nc"
+        self.BUCKET_FILE_TYPE = ".zarr"
         # it is important to keep them in the order from highest to lowest
         # resolution
         self.TS_TYPES = TS_TYPES

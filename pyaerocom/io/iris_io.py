@@ -9,7 +9,10 @@ reading of Cubes, and some methods to perform quality checks of the data, e.g.
 
 import logging
 from datetime import datetime
+import os
 
+import s3fs
+import xarray as xr
 import cf_units
 import iris
 import iris.coords
@@ -46,7 +49,14 @@ from pyaerocom.units import Unit
 logger = logging.getLogger(__name__)
 
 
-def load_cubes_custom(files, var_name=None, file_convention=None, perform_fmt_checks=True):
+def load_cubes_custom(
+    files,
+    var_name=None,
+    file_convention=None,
+    perform_fmt_checks=True,
+    is_bucket=False,
+    bucket_is_public=False,
+):
     """Load multiple NetCDF files into CubeList
 
     Note
@@ -68,6 +78,10 @@ def load_cubes_custom(files, var_name=None, file_convention=None, perform_fmt_ch
     perform_fmt_checks : bool
         if True, additional quality checks (and corrections) are (attempted to
         be) performed.
+    is_bucket : bool
+        if True, the input files are assumed to be located in a cloud bucket.
+    bucket_is_public : bool
+        if True, the cloud bucket is assumed to be publicly accessible.
 
     Returns
     -------
@@ -87,6 +101,8 @@ def load_cubes_custom(files, var_name=None, file_convention=None, perform_fmt_ch
                 var_name=var_name,
                 file_convention=file_convention,
                 perform_fmt_checks=perform_fmt_checks,
+                is_bucket=is_bucket,
+                bucket_is_public=bucket_is_public,
             )
             cubes.append(cube)
             loaded_files.append(_file)
@@ -99,7 +115,14 @@ def load_cubes_custom(files, var_name=None, file_convention=None, perform_fmt_ch
     return (cubes, loaded_files)
 
 
-def load_cube_custom(file, var_name=None, file_convention=None, perform_fmt_checks=None):
+def load_cube_custom(
+    file,
+    var_name=None,
+    file_convention=None,
+    perform_fmt_checks=None,
+    is_bucket=False,
+    bucket_is_public=False,
+):
     """Load netcdf file as iris.Cube
 
     Parameters
@@ -108,9 +131,10 @@ def load_cube_custom(file, var_name=None, file_convention=None, perform_fmt_chec
         netcdf file
     var_name : str
         name of variable to read
-    quality_check : bool
-        if True, then a quality check of data is performed against the
-        information provided in the filename
+    is_bucket : bool
+        if True, the input file is assumed to be located in a cloud bucket.
+    bucket_is_public : bool
+        if True, the cloud bucket is assumed to be publicly accessible.
     file_convention : :obj:`FileConventionRead`, optional
         Aerocom file convention. If provided, then the data content (e.g.
         dimension definitions) is tested against definition in file name
@@ -128,7 +152,10 @@ def load_cube_custom(file, var_name=None, file_convention=None, perform_fmt_chec
     if perform_fmt_checks is None:
         perform_fmt_checks = const.GRID_IO.PERFORM_FMT_CHECKS
 
-    cube_list = iris.load(file)
+    if is_bucket:
+        cube_list = _load_bucket_cube(file, bucket_is_public)
+    else:
+        cube_list = iris.load(file)
     cube = None
     if var_name is None:
         if not len(cube_list) == 1:
@@ -150,6 +177,40 @@ def load_cube_custom(file, var_name=None, file_convention=None, perform_fmt_chec
     if perform_fmt_checks:
         cube = _cube_quality_check(cube, file, file_convention)
     return cube
+
+
+def _load_bucket_cube(file, bucket_is_public):
+    """Load Zarr dataset from S3 as Iris cubes."""
+
+    if isinstance(file, Path):
+        file = str(file)
+
+    storage_options = {}
+    if bucket_is_public:
+        storage_options["anon"] = True
+
+    fs = s3fs.S3FileSystem(**storage_options)
+
+    bucket_path = file.removeprefix("s3://").rstrip("/")
+    mapper = fs.get_mapper(bucket_path)
+
+    ds = None
+    try:
+        try:
+            ds = xr.open_zarr(mapper)
+        except Exception:
+            ds = xr.open_zarr(mapper, consolidated=False)
+
+        cubes = []
+        for name, da in ds.data_vars.items():
+            cube = da.to_iris()
+            cube.var_name = name
+            cubes.append(cube)
+
+        return cubes
+    finally:
+        if ds is not None:
+            ds.close()
 
 
 def _cube_quality_check(cube, file, file_convention=None):

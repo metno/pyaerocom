@@ -1,6 +1,7 @@
 import fnmatch
 import logging
 import os
+from urllib.parse import urlparse
 import warnings
 from glob import glob
 from pathlib import Path
@@ -201,8 +202,17 @@ class ReadGridded(GriddedReader):
 
     VERT_ALT = {"Surface": "ModelLevel"}
 
-    def __init__(self, data_id=None, data_dir=None, file_convention="aerocom3"):
+    def __init__(
+        self,
+        data_id=None,
+        data_dir=None,
+        file_convention: str = "aerocom3",
+        is_bucket: bool = False,
+        bucket_is_public: bool = False,
+    ):
         self._data_dir = None
+        self.is_bucket = is_bucket
+        self.bucket_is_public = bucket_is_public
 
         #: data_id of gridded dataset
         self._data_id = data_id
@@ -268,8 +278,9 @@ class ReadGridded(GriddedReader):
     def data_dir(self, val):
         if isinstance(val, Path):
             val = str(val)
-        if not isinstance(val, str) or not os.path.isdir(val):
-            raise FileNotFoundError(f"Input data directory {val} does not exist")
+        if not self.is_bucket:
+            if not isinstance(val, str) or not os.path.isdir(val):
+                raise FileNotFoundError(f"Input data directory {val} does not exist")
         self._data_dir = val
         self.reinit()
 
@@ -325,6 +336,8 @@ class ReadGridded(GriddedReader):
     @property
     def file_type(self):
         """File type of data files"""
+        if self.is_bucket:
+            return const.GRID_IO.BUCKET_FILE_TYPE
         return const.GRID_IO.FILE_TYPE
 
     @property
@@ -857,7 +870,7 @@ class ReadGridded(GriddedReader):
             raise AttributeError("please set data_dir first")
 
         # get all files with correct ending
-        files = glob(f"{self.data_dir}/*{self.file_type}")
+        files = self._list_files()
         if len(files) == 0:
             logger.warning(
                 f"No files of type {self.file_type} could be found in current "
@@ -878,10 +891,45 @@ class ReadGridded(GriddedReader):
 
         result = self._evaluate_fileinfo(files)
         df = self._fileinfo_to_dataframe(result)
+
         self.file_info = df
 
         if len(df) == 0:
             raise DataCoverageError(f"No valid files could be found for {self.data_id}")
+
+    def _list_files(self):
+        if getattr(self, "is_bucket", False):
+            return self._list_bucket_files()
+
+        return glob(f"{self.data_dir}/*{self.file_type}")
+
+    def _list_bucket_files(self):
+        """List Zarr store paths in an S3 bucket/prefix.
+
+        If self.data_dir already points to a single .zarr store, return only that.
+        Otherwise, recursively discover all .zarr stores under the bucket/prefix.
+        """
+        import s3fs
+
+        storage_options = {}
+        if getattr(self, "bucket_is_public", False):
+            storage_options["anon"] = True
+
+        fs = s3fs.S3FileSystem(**storage_options)
+
+        bucket_path = str(self.data_dir)
+        if bucket_path.startswith("s3://"):
+            bucket_path = bucket_path.removeprefix("s3://")
+        bucket_path = bucket_path.rstrip("/")
+
+        if bucket_path.endswith(".zarr"):
+            return [bucket_path]
+
+        entries = fs.find(bucket_path)
+
+        return sorted(
+            {entry.split(".zarr", 1)[0] + ".zarr" for entry in entries if ".zarr" in entry}
+        )
 
     def filter_files(
         self,
@@ -890,40 +938,12 @@ class ReadGridded(GriddedReader):
         start=None,
         stop=None,
         experiment=None,
+        data_id=None,
         vert_which=None,
         is_at_stations=False,
         df=None,
     ):
-        """Filter file database
-
-        Parameters
-        ----------
-        var_name : str
-            variable that are supposed to be read
-        ts_type : str
-            string specifying temporal resolution (choose from
-            "hourly", "3hourly", "daily", "monthly"). If None, prioritised
-            of the available resolutions is used
-        start : Timestamp or str, optional
-            start time of data import
-        stop : Timestamp or str, optional
-            stop time of data import
-        experiment : str
-            name of experiment (only relevant if this dataset contains more
-            than one experiment)
-        vert_which : str or dict, optional
-            valid AeroCom vertical info string encoded in name (e.g. Column,
-            ModelLevel) or dictionary containing var_name as key and vertical
-            coded string as value, accordingly
-        flex_ts_type : bool
-            if True and if applicable, then another ts_type is used in case
-            the input ts_type is not available for this variable
-        prefer_longer : bool
-            if True and applicable, the ts_type resulting in the longer time
-            coverage will be preferred over other possible frequencies that
-            match the query.
-
-        """
+        """Filter file database."""
         if df is None:
             df = self.file_info
 
@@ -934,24 +954,33 @@ class ReadGridded(GriddedReader):
             var_cond = df.var_name.isin(df.var_name.values)
         else:
             var_cond = df.var_name == var_name
+
         if vert_which is None:
             vert_cond = df.vert_code.isin(df.vert_code.values)
         else:
             vert_cond = df.vert_code == vert_which
+
         if ts_type is None:
             freq_cond = df.ts_type.isin(df.ts_type.values)
         else:
             freq_cond = df.ts_type == ts_type
+
         if experiment is None:
             exp_cond = df.experiment.isin(df.experiment.values)
         else:
             exp_cond = df.experiment == experiment
+
+        if data_id is None:
+            data_id_cond = df.name.isin(df.name.values)
+        else:
+            data_id_cond = df.name == data_id
 
         return df.loc[
             (var_cond)
             & (year_cond)
             & (freq_cond)
             & (exp_cond)
+            & (data_id_cond)
             & (vert_cond)
             & (df.is_at_stations == is_at_stations)
         ]
@@ -1029,7 +1058,9 @@ class ReadGridded(GriddedReader):
             experiment=experiment,
             vert_which=vert_which,
             is_at_stations=is_at_stations,
+            data_id=self.data_id,
         )
+
         if len(subset) == 0:
             if vert_which in self.VERT_ALT:
                 vc = self.VERT_ALT[vert_which]
@@ -1115,6 +1146,7 @@ class ReadGridded(GriddedReader):
     def _generate_file_paths(self, df=None):
         if df is None:
             df = self.file_info
+
         return sorted(os.path.join(self.data_dir, x) for x in df.filename.values)
 
     def get_var_info_from_files(self) -> dict:
@@ -1400,6 +1432,7 @@ class ReadGridded(GriddedReader):
             stop=stop,
             experiment=experiment,
             vert_which=vert_which,
+            data_id=self.data_id,
         ).ts_type.unique()
         if len(common) == 0:
             raise DataCoverageError(
@@ -1407,7 +1440,12 @@ class ReadGridded(GriddedReader):
             )
         for var in vars_to_read[1:]:
             _tt = self.filter_files(
-                var_name=var, start=start, stop=stop, experiment=experiment, vert_which=vert_which
+                var_name=var,
+                start=start,
+                stop=stop,
+                experiment=experiment,
+                vert_which=vert_which,
+                data_id=self.data_id,
             )
             common = np.intersect1d(common, _tt.ts_type.unique())
 
@@ -2046,6 +2084,8 @@ class ReadGridded(GriddedReader):
             var_name=var_name,
             file_convention=self.file_convention,
             perform_fmt_checks=perform_fmt_checks,
+            is_bucket=self.is_bucket,
+            bucket_is_public=self.bucket_is_public,
         )
 
         if len(loaded_files) == 0:

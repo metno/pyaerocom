@@ -153,6 +153,10 @@ class ColocationSetup(BaseModel):
     model_data_dir : str, optional
         Location of model data. If None, attempt to infer model location based
         on model ID.
+    is_bucket : bool, optional
+        if True, indicates that the model data is stored in an S3 bucket.
+    bucket_is_public : bool, optional
+        if True, indicates that the S3 bucket is publicly accessible.
     model_read_opts : dict, optional
         options for model reading (passed as keyword args to
         :func:`pyaerocom.io.ReadUngridded.read`).
@@ -412,6 +416,9 @@ class ColocationSetup(BaseModel):
     # Attributes related to model data
     model_name: str | None = None
     model_data_dir: Path | str | list[str] | list[Path] | None = None
+
+    is_bucket: bool = False
+    bucket_is_public: bool = False
 
     model_read_opts: dict = {}
 
