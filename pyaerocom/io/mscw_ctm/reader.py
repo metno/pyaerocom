@@ -95,7 +95,12 @@ class ReadMscwCtm(GriddedReader):
         for reading.
     is_bucket : bool, optional
         If True, ``data_dir`` is a bucket (``s3://bucket/prefix`` or ``bucket/prefix``) holding
+<<<<<<< ours
         ``Base_{freq}.zarr`` Zarr stores, either directly or in year subfolders.
+=======
+        ``Base_{freq}.zarr`` Zarr stores, either directly or in year subfolders, or flat ``<name>_<year>_<ts_type>.zarr``
+        stores (e.g. ``EMEP_2021_daily.zarr``, ts_type one of hourly/daily/weekly/monthly/yearly).
+>>>>>>> theirs
     bucket_is_public : bool, optional
         If True, the bucket is accessed anonymously. Otherwise the default s3fs/AWS credentials
         are used (e.g. ``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``, ``AWS_ENDPOINT_URL``).
@@ -236,6 +241,11 @@ class ReadMscwCtm(GriddedReader):
 
     REVERSE_FREQ_CODES = {v: k for k, v in FREQ_CODES.items()}
 
+    #: flat Zarr stores in buckets: '<model name>_<year>_<ts_type>.zarr', e.g. EMEP_2021_daily.zarr
+    FLAT_STORE_PATTERN = re.compile(
+        rf"^.+_(?:19|20)\d{{2}}_({'|'.join(FREQ_CODES.values())})\.zarr$"
+    )
+
     DEFAULT_FILE_NAME = "Base_day.nc"
 
     #: pattern for 4-digit years for 19XX and 20XX used for trend subdirectories
@@ -320,8 +330,17 @@ class ReadMscwCtm(GriddedReader):
 
         if file_pattern is None:
             # Pattern for the 'Base_{freq}.nc' default strategy ('.zarr' stores in buckets).
+<<<<<<< ours
             extension = "zarr" if is_bucket else "nc"
             file_pattern = rf"^Base_({'|'.join(self.FREQ_CODES.keys())}).{extension}$"
+=======
+            freq_codes = "|".join(self.FREQ_CODES.keys())
+            if is_bucket:
+                # also flat '<name>_<year>_<ts_type>.zarr' stores
+                file_pattern = rf"^(Base_({freq_codes})\.zarr|{self.FLAT_STORE_PATTERN.pattern[1:-1]})$"
+            else:
+                file_pattern = rf"^Base_({freq_codes}).nc$"
+>>>>>>> theirs
         elif isinstance(file_pattern, str):
             file_pattern = file_pattern.format(freq=f"({'|'.join(self.FREQ_CODES.keys())})")
         else:
@@ -489,6 +508,10 @@ class ReadMscwCtm(GriddedReader):
             raise ValueError(
                 f"The file '{file}' does not match file_pattern '{self._private.file_pattern}'"
             )
+
+        flat = self.FLAT_STORE_PATTERN.match(fname)
+        if flat is not None:
+            return flat.group(1)
 
         for freq, tst in self.FREQ_CODES.items():
             if freq in fname:
@@ -753,7 +776,12 @@ class ReadMscwCtm(GriddedReader):
                 )
                 for fp in sorted(fps)
             ]
+<<<<<<< ours
             ds = xr.combine_by_coords(datasets, join="outer")
+=======
+            # combine_attrs="override" as in open_mfdataset: attrs like current_date_first differ between years
+            ds = xr.combine_by_coords(datasets, join="outer", combine_attrs="override")
+>>>>>>> theirs
         else:
             ds = xr.open_mfdataset(
                 fps,
@@ -809,6 +837,9 @@ class ReadMscwCtm(GriddedReader):
         tstype : str
         """
         filename = os.path.basename(filename)
+        flat = self.FLAT_STORE_PATTERN.match(filename)
+        if flat is not None:
+            return flat.group(1)
         for substr, tstype in self.FREQ_CODES.items():
             if substr in filename:
                 return tstype

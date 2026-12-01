@@ -636,6 +636,43 @@ def test_ReadMscwCtm_bucket(local_bucket: str):
     assert data.ts_type == "daily"
 
 
+<<<<<<< ours
+=======
+def test_ReadMscwCtm_bucket_flat_stores(local_bucket: str):
+    """Flat <name>_<year>_<ts_type>.zarr stores: ts_type comes from the name, without opening the store."""
+    import shutil
+
+    folder = Path(local_bucket)
+    shutil.move(str(folder / "2017" / "Base_day.zarr"), str(folder / "Holiday_plus_2017_daily.zarr"))
+    reader = ReadMscwCtm(data_id="MODEL", data_dir=local_bucket, is_bucket=True)
+    assert reader.ts_types == ["daily"]
+    assert reader.years_avail == ["2017"]
+    data = reader.read_var("vmro3", "daily")
+    assert data.ts_type == "daily"
+
+
+def test_ReadMscwCtm_bucket_two_years_with_differing_attrs(local_bucket: str):
+    """Stores of different years have different attrs (current_date_first etc), which must not break combining."""
+    import shutil
+
+    import numpy as np
+
+    folder = Path(local_bucket)
+    first = folder / "Model_2017_daily.zarr"
+    shutil.move(str(folder / "2017" / "Base_day.zarr"), str(first))
+    with xr.open_zarr(first, consolidated=False, decode_timedelta=True) as ds:
+        ds = ds.load()
+    ds["SURF_ppb_O3"].attrs["current_date_first"] = [2017, 1, 1, 0]
+    ds.to_zarr(first, mode="w", consolidated=False)
+    second = ds.assign_coords(time=ds["time"].values + np.timedelta64(365, "D"))
+    second["SURF_ppb_O3"].attrs["current_date_first"] = [2018, 1, 1, 0]
+    second.to_zarr(folder / "Model_2018_daily.zarr", consolidated=False)
+    reader = ReadMscwCtm(data_id="Model", data_dir=local_bucket, is_bucket=True)
+    assert reader.years_avail == ["2017", "2018"]
+    assert reader.read_var("vmro3", "daily").ts_type == "daily"
+
+
+>>>>>>> theirs
 def test_ReadMscwCtm_bucket_without_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import fsspec
 
