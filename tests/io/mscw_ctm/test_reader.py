@@ -636,8 +636,6 @@ def test_ReadMscwCtm_bucket(local_bucket: str):
     assert data.ts_type == "daily"
 
 
-<<<<<<< ours
-=======
 def test_ReadMscwCtm_bucket_flat_stores(local_bucket: str):
     """Flat <name>_<year>_<ts_type>.zarr stores: ts_type comes from the name, without opening the store."""
     import shutil
@@ -672,7 +670,6 @@ def test_ReadMscwCtm_bucket_two_years_with_differing_attrs(local_bucket: str):
     assert reader.read_var("vmro3", "daily").ts_type == "daily"
 
 
->>>>>>> theirs
 def test_ReadMscwCtm_bucket_without_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import fsspec
 
