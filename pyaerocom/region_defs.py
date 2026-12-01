@@ -266,6 +266,18 @@ _EU_CITIES = {
     },
 }
 
+_SOLAR_NO_STATIONS = {
+    "Bergen": {"lat_range": [60.3799, 60.380100000000006], "lon_range": [5.3299, 5.3301]},
+    "Finse": {
+        "lat_range": [60.579899999999995, 60.5801],
+        "lon_range": [7.5199, 7.520099999999999],
+    },
+    "Juvvasshøe": {"lat_range": [61.6699, 61.670100000000005], "lon_range": [8.2699, 8.2701]},
+    "Oslo": {"lat_range": [59.939899999999994, 59.9401], "lon_range": [10.7199, 10.7201]},
+    "Trondheim": {"lat_range": [63.4199, 63.420100000000005], "lon_range": [10.3999, 10.4001]},
+    "Ullensvang": {"lat_range": [59.8799, 59.880100000000006], "lon_range": [6.5799, 6.5801]},
+}
+
 _SOLAR_STATIONS = {
     "BSRN-ABS": {
         "lat_range": [44.0176993774414, 44.01789937744141],
@@ -667,7 +679,14 @@ _SOLAR_STATIONS = {
 }
 
 
-REGION_DEFS = {**_AEROCOM_DEFS, **_HTAP_DEFS, **_OTHER_REG_DEFS, **_EU_CITIES, **_SOLAR_STATIONS}
+REGION_DEFS = {
+    **_AEROCOM_DEFS,
+    **_HTAP_DEFS,
+    **_OTHER_REG_DEFS,
+    **_EU_CITIES,
+    **_SOLAR_STATIONS,
+    **_SOLAR_NO_STATIONS,
+}
 
 # optional: alternative names for regions (e.g. used for plotting)
 # if undefined the corresponding ID is used as name. Names are adapetd from
@@ -701,3 +720,5 @@ OTHER_REGIONS = list(_OTHER_REG_DEFS)
 EU_CITIES_REGIONS = list(_EU_CITIES)
 
 SOLAR_STATIONS_REGIONS = list(_SOLAR_STATIONS)
+
+SOLAR_NO_STATIONS_REGIONS = list(_SOLAR_NO_STATIONS)
