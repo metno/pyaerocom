@@ -1,7 +1,6 @@
 import fnmatch
 import logging
 import os
-from urllib.parse import urlparse
 import warnings
 from glob import glob
 from pathlib import Path
@@ -309,7 +308,7 @@ class ReadGridded(GriddedReader):
         """
         if self.file_info is None:
             self.search_all_files()
-        return [os.path.join(self.data_dir, x) for x in sorted(self.file_info.filename.values)]
+        return self._generate_file_paths(self.file_info)
 
     @property
     def ts_types(self):
@@ -909,13 +908,9 @@ class ReadGridded(GriddedReader):
         If self.data_dir already points to a single .zarr store, return only that.
         Otherwise, recursively discover all .zarr stores under the bucket/prefix.
         """
-        import s3fs
+        from pyaerocom.io.bucket_access import get_bucket_filesystem
 
-        storage_options = {}
-        if getattr(self, "bucket_is_public", False):
-            storage_options["anon"] = True
-
-        fs = s3fs.S3FileSystem(**storage_options)
+        fs = get_bucket_filesystem(self.data_dir, self.bucket_is_public)
 
         bucket_path = str(self.data_dir)
         if bucket_path.startswith("s3://"):
@@ -1147,6 +1142,8 @@ class ReadGridded(GriddedReader):
         if df is None:
             df = self.file_info
 
+        if self.is_bucket and str(self.data_dir).rstrip("/").endswith(".zarr"):
+            return [str(self.data_dir).rstrip("/")] if len(df) else []
         return sorted(os.path.join(self.data_dir, x) for x in df.filename.values)
 
     def get_var_info_from_files(self) -> dict:

@@ -71,6 +71,7 @@ Documentation = "https://pyaerocom.readthedocs.io"
 "Source Code" = "https://github.com/metno/pyaerocom"
 
 [project.optional-dependencies]
+s3 = ["s3fs>=2025.1.0", "zarr>=3.0"]
 docs = [
     "sphinx>=7.2.6",
     "sphinxcontrib-napoleon",

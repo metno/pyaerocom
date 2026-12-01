@@ -17,6 +17,11 @@ pyaerocom
 
 **AeroVal** evaluation portal: https://aeroval.met.no/
 
+**S3/Zarr:** Install the ``s3`` extra for remote stores. The
+``pyaerocom.io.bucket_access`` context scopes credentials and endpoint settings
+to selected stores. Ceph ``tenant:bucket`` names remain supported when Zarr
+clones a filesystem or its client refreshes; ordinary AWS validation is unchanged.
+
 .. |logo| image:: docs/pyaerocom_logo.png
   :width: 30%
 

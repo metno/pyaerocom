@@ -9,9 +9,7 @@ reading of Cubes, and some methods to perform quality checks of the data, e.g.
 
 import logging
 from datetime import datetime
-import os
 
-import s3fs
 import xarray as xr
 import cf_units
 import iris
@@ -185,11 +183,9 @@ def _load_bucket_cube(file, bucket_is_public):
     if isinstance(file, Path):
         file = str(file)
 
-    storage_options = {}
-    if bucket_is_public:
-        storage_options["anon"] = True
+    from pyaerocom.io.bucket_access import get_bucket_filesystem
 
-    fs = s3fs.S3FileSystem(**storage_options)
+    fs = get_bucket_filesystem(file, bucket_is_public)
 
     bucket_path = file.removeprefix("s3://").rstrip("/")
     mapper = fs.get_mapper(bucket_path)
