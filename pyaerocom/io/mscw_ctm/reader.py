@@ -9,10 +9,12 @@ import warnings
 import numpy as np
 import xarray as xr
 from pyaerocom import const
-from pyaerocom.exceptions import VarNotAvailableError
+from pyaerocom.exceptions import DataCoverageError, VarNotAvailableError
 from pyaerocom.griddeddata import GriddedData
 from pyaerocom.io.gridded_reader import GriddedReader
+from pyaerocom.io.bucket_access import get_bucket_filesystem
 from pyaerocom.projection_information import ProjectionInformation
+from pyaerocom.units.datetime import get_highest_resolution
 from pyaerocom.units.helpers import get_standard_unit
 from pyaerocom.units.units import Unit
 
@@ -47,11 +49,9 @@ import pathlib
 logger = logging.getLogger(__name__)
 
 
-def _bucket_fs(bucket_is_public: bool):
+def _bucket_fs(bucket_is_public: bool, source: str = ""):
     """Create the s3fs filesystem used for buckets (anonymous access if the bucket is public)."""
-    import s3fs
-
-    return s3fs.S3FileSystem(anon=True) if bucket_is_public else s3fs.S3FileSystem()
+    return get_bucket_filesystem(source, public=bucket_is_public)
 
 
 def _bucket_path(path: str) -> str:
@@ -65,10 +65,10 @@ def _open_dataset(
     """Lazily open a netcdf file, or a Zarr store if ``is_bucket`` is True."""
     if not is_bucket:
         return xr.open_dataset(path, **kwargs)
-    mapper = _bucket_fs(bucket_is_public).get_mapper(_bucket_path(path))
+    mapper = _bucket_fs(bucket_is_public, path).get_mapper(_bucket_path(path))
     try:
         return xr.open_zarr(mapper, consolidated=True, **kwargs)
-    except Exception:  # stores without consolidated metadata
+    except (KeyError, ValueError):  # stores without consolidated metadata
         return xr.open_zarr(mapper, consolidated=False, **kwargs)
 
 
@@ -432,7 +432,7 @@ class ReadMscwCtm(GriddedReader):
 
     def _bucket_listdir(self, path: str) -> list[str]:
         """Names of the entries (files, folders and zarr stores) directly under ``path`` in the bucket."""
-        fs = _bucket_fs(self._private.bucket_is_public)
+        fs = _bucket_fs(self._private.bucket_is_public, path)
         return [p.rstrip("/").rsplit("/", 1)[-1] for p in fs.ls(_bucket_path(path), detail=False)]
 
     def _get_trend_folders_from_bucket(self):
@@ -442,6 +442,10 @@ class ReadMscwCtm(GriddedReader):
         the name that are not ``.zarr`` stores themselves.
         """
         dd = _bucket_path(self._data_dir)
+        if dd.endswith(".zarr") and self._private.file_pattern.fullmatch(
+            dd.rsplit("/", 1)[-1]
+        ):
+            return [dd]
         folders: list[str] = []
         yrs: list[int] = []
         for d in self._bucket_listdir(dd):
@@ -632,6 +636,10 @@ class ReadMscwCtm(GriddedReader):
 
         """
         if self._private.is_bucket:
+            if data_dir.rstrip("/").endswith(".zarr"):
+                name = data_dir.rstrip("/").rsplit("/", 1)[-1]
+                if self._private.file_pattern.fullmatch(name):
+                    return [_bucket_path(data_dir)]
             files = self._bucket_listdir(data_dir)
             matches = [
                 f"{_bucket_path(data_dir)}/{name}"
@@ -924,7 +932,9 @@ class ReadMscwCtm(GriddedReader):
             f"Variable {var_name_aerocom} is not supported"
         )  # pragma: no cover
 
-    def read_var(self, var_name: str, ts_type: str | None = None, **kwargs):
+    def read_var(
+        self, var_name: str, ts_type: str | None = None, *, flex_ts_type: bool = False, **kwargs
+    ):
         """Load data for given variable.
 
         Parameters
@@ -934,6 +944,10 @@ class ReadMscwCtm(GriddedReader):
         ts_type : str
             Temporal resolution of data to read. Supported are
             "hourly", "daily", "monthly" , "yearly".
+        flex_ts_type : bool, optional
+            If True, use the highest available source resolution when the requested
+            frequency is unavailable. Defaults to False for direct reader calls;
+            colocation passes its own setting and handles subsequent resampling.
 
         Returns
         -------
@@ -949,9 +963,21 @@ class ReadMscwCtm(GriddedReader):
         elif self._filename is None and ts_type is None:  # pragma: no cover
             raise ValueError("please specify ts_type")
         elif ts_type is not None:
-            # filename and ts_type are set. update filename if ts_type suggests
-            # that current file has different resolution
-            self._filename = self._filename_from_ts_type(ts_type)
+            filename = self._filename_from_ts_type(ts_type)
+            available = self.ts_types
+            if ts_type not in available:
+                if not flex_ts_type:
+                    raise DataCoverageError(
+                        f"No EMEP files available at {ts_type}; available frequencies: {available}"
+                    )
+                source_type = get_highest_resolution(available[0], *available[1:])
+                logger.info(
+                    "Requested EMEP frequency %s is unavailable; reading %s (available=%s)",
+                    ts_type, source_type, ",".join(available),
+                )
+                ts_type = source_type
+                filename = self._filename_from_ts_type(ts_type)
+            self._filename = filename
         self._private.ts_type = ts_type
 
         ts_type = self._ts_type

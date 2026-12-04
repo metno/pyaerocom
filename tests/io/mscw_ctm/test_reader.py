@@ -623,7 +623,9 @@ def local_bucket(
     store.parent.mkdir(parents=True)
     with xr.open_dataset(src, decode_timedelta=True) as ds:
         ds.to_zarr(store, consolidated=False)
-    monkeypatch.setattr(reader_module, "_bucket_fs", lambda public: fsspec.filesystem("file"))
+    monkeypatch.setattr(
+        reader_module, "_bucket_fs", lambda public, source="": fsspec.filesystem("file"),
+    )
     return str(tmp_path / "bucket" / "EMEP")
 
 
@@ -647,6 +649,34 @@ def test_ReadMscwCtm_bucket_flat_stores(local_bucket: str):
     assert reader.years_avail == ["2017"]
     data = reader.read_var("vmro3", "daily")
     assert data.ts_type == "daily"
+
+
+@pytest.mark.parametrize("flex_ts_type", [True, False, None])
+def test_ReadMscwCtm_flat_store_requested_frequency(
+    local_bucket: str, flex_ts_type: bool | None,
+) -> None:
+    """Colocation can read daily native stores for monthly evaluation only when flexible."""
+    import shutil
+
+    from pyaerocom.exceptions import DataCoverageError
+    from pyaerocom.griddeddata_container import GriddedDataContainer
+
+    folder = Path(local_bucket)
+    store = folder / "EMEP-plus-spores_2017_daily.zarr"
+    shutil.move(str(folder / "2017" / "Base_day.zarr"), str(store))
+    reader = ReadMscwCtm(data_id="MODEL", data_dir=str(store), is_bucket=True)
+    data = GriddedDataContainer("MODEL")
+    if flex_ts_type:
+        data.read_data([reader], "vmro3", "2017", "2017", "monthly", "Surface", True)
+        assert data.ts_type == "daily"
+        assert len(data.children) == 1
+        assert reader.years_avail == ["2017"]
+    else:
+        with pytest.raises(DataCoverageError, match="monthly"):
+            if flex_ts_type is None:
+                reader.read_var("vmro3", "monthly")
+            else:
+                data.read_data([reader], "vmro3", "2017", "2017", "monthly", "Surface", False)
 
 
 def test_ReadMscwCtm_bucket_two_years_with_differing_attrs(local_bucket: str):
@@ -675,6 +705,8 @@ def test_ReadMscwCtm_bucket_without_files(tmp_path: Path, monkeypatch: pytest.Mo
 
     import pyaerocom.io.mscw_ctm.reader as reader_module
 
-    monkeypatch.setattr(reader_module, "_bucket_fs", lambda public: fsspec.filesystem("file"))
+    monkeypatch.setattr(
+        reader_module, "_bucket_fs", lambda public, source="": fsspec.filesystem("file"),
+    )
     with pytest.raises(FileNotFoundError):
         ReadMscwCtm(data_dir=str(tmp_path), is_bucket=True)

@@ -21,6 +21,11 @@ pyaerocom
 ``pyaerocom.io.bucket_access`` context scopes credentials and endpoint settings
 to selected stores. Ceph ``tenant:bucket`` names remain supported when Zarr
 clones a filesystem or its client refreshes; ordinary AWS validation is unchanged.
+``ReadMscwCtm`` also accepts an exact selected Zarr store and uses these same
+task-scoped options rather than listing an entire bucket.
+It honors ``flex_ts_type``: monthly evaluation can read selected daily EMEP
+stores, preserving their source frequency for downstream colocation resampling.
+Strict frequency requests fail explicitly when unavailable.
 
 .. |logo| image:: docs/pyaerocom_logo.png
   :width: 30%
