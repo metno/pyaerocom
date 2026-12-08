@@ -34,6 +34,7 @@ from .additional_variables import (
     calc_vmrno2,
     calc_vmro3,
     calc_vmrox,
+    calc_vmroh_from_molec,
     identity,
     subtract_dataarrays,
     update_EC_units,
@@ -140,6 +141,8 @@ class ReadMscwCtm(GriddedReader):
         "conchoa": ["concpoart", "concpoaoth"],
         "concbboa": ["concpoacbb", "concpoawf"],
         "concooa": ["concsoart", "concsoacbb", "concsoawf", "concsoaoth", "concbsoa"],
+        # Molec OH to VMR
+        "vmroh": ["molecoh"],
     }
 
     # Functions that are used to compute additional variables (i.e. one
@@ -208,6 +211,8 @@ class ReadMscwCtm(GriddedReader):
         "conchoa": add_dataarrays,
         "concbboa": add_dataarrays,
         "concooa": add_dataarrays,
+        # Molec OH to VMR
+        "vmroh": calc_vmroh_from_molec,
     }
 
     #: supported filename template, freq-placeholder is for frequencies

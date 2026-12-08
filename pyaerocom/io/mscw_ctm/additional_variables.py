@@ -423,3 +423,24 @@ def calc_ratpm25pm10(concpm25: xr.DataArray, concpm10: xr.DataArray) -> xr.DataA
     ratpm25pm10 = concpm25 / concpm10
     ratpm25pm10.attrs["units"] = "1"
     return ratpm25pm10
+
+
+def calc_vmroh_from_molec(molecoh: xr.DataArray) -> xr.DataArray:
+    """
+        Calculate VMR OH from molec OH. Factor of 4.063e-11 was calculated by Ben
+
+        Parameters
+        ----------
+        molecoh : xr.DataArray
+            Molecule concentration of OH in units of molec cm-3
+
+    Returns
+        -------
+        xr.DataArray
+            Volume mixing ratio of OH in units of nmol mol-1
+    """
+    vmroh = molecoh.copy(deep=True)
+    vmroh *= 4.063e-11
+
+    vmroh.attrs["units"] = "nmol mol-1"
+    return vmroh
