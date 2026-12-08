@@ -165,7 +165,7 @@ class ReadGridded(GriddedReader):
         # WP8 PMF derived variables
         "conchoa": ("concpoart", "concpoaoth"),
         "concbboa": ("concpoacbb", "concpoawf"),
-        "concooa": ("concsoart", "concsoacbb", "concsoawf", "concsoaoth", "concbsoa"),
+        # "concooa": ("concsoart", "concsoacbb", "concsoawf", "concsoaoth", "concbsoa"),
     }
 
     AUX_ALT_VARS = {
@@ -210,7 +210,7 @@ class ReadGridded(GriddedReader):
         # WP8 PMF derived variables
         "conchoa": calc_conchoa,
         "concbboa": calc_concbboa,
-        "concooa": calc_concooa,
+        # "concooa": calc_concooa,
         # 'mec550*'      :    divide_cubes,
         # 'tau*'         :    lifetime_from_load_and_dep
     }
