@@ -9,6 +9,7 @@ loaded zarr data still needs them.
 
 from __future__ import annotations
 
+# pylint: disable=protected-access
 import asyncio
 import atexit
 import logging
@@ -95,7 +96,7 @@ def close_filesystems() -> None:
             continue
         try:
             _close_filesystem(fs)
-        except Exception as exc:  # noqa: BLE001 - closing is best effort at exit
+        except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-exception-caught
             logger.warning(f"Could not close bucket session: {type(exc).__name__}: {exc}")
 
 
