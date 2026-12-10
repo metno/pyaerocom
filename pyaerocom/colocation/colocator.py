@@ -28,6 +28,7 @@ from pyaerocom import GriddedDataContainer
 from pyaerocom.helpers import start_stop, to_datestring_YYYYMMDD
 from pyaerocom.io import ReadCAMS2_83, ReadCAMS2_82, ReadGridded, ReadUngridded
 from pyaerocom.io.helpers import get_all_supported_ids_ungridded
+from pyaerocom.io.cmip7.reader import ReadCmip7
 from pyaerocom.io.mscw_ctm.reader import ReadMscwCtm
 from pyaerocom.stats.mda8.const import MDA8_INPUT_VARS, SOMO30_INPUT_VARS
 from pyaerocom.stats.mda8.mda8 import mda8_colocated_data, somo30_colocated_data
@@ -54,12 +55,13 @@ class Colocator:
     SUPPORTED_GRIDDED_READERS: dict = {
         "ReadGridded": ReadGridded,
         "ReadMscwCtm": ReadMscwCtm,
+        "ReadCmip7": ReadCmip7,
         "ReadCAMS2_83": ReadCAMS2_83,
         "ReadCAMS2_82": ReadCAMS2_82,
     }
 
-    MODELS_WITH_KWARGS = [ReadMscwCtm]
-    MODELS_WITH_S3_SUPPORT = [ReadGridded, ReadMscwCtm]
+    MODELS_WITH_KWARGS = [ReadMscwCtm, ReadCmip7]
+    MODELS_WITH_S3_SUPPORT = [ReadGridded, ReadMscwCtm, ReadCmip7]
 
     STATUS_CODES: dict[int, str] = {
         1: "SUCCESS ✅",

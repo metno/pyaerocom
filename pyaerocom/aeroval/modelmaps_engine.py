@@ -483,11 +483,16 @@ class ModelMapsEngine(ProcessingEngine, DataImporter):
         else:
             reader_class = Colocator.SUPPORTED_GRIDDED_READERS["ReadGridded"]
 
-        reader = reader_class(
-            data_id=data_id,
-            data_dir=data_dir,
-            **self.cfg.colocation_opts.model_kwargs,
-        )
+        reader_kwargs = dict(self.cfg.colocation_opts.model_kwargs)
+        model_entry = self.cfg.model_cfg.get_entry(model_name)
+        if reader_class in Colocator.MODELS_WITH_KWARGS:
+            reader_kwargs.update(model_entry.model_kwargs)
+        if reader_class in Colocator.MODELS_WITH_S3_SUPPORT:
+            reader_kwargs.update(
+                is_bucket=model_entry.is_bucket, bucket_is_public=model_entry.bucket_is_public
+            )
+
+        reader = reader_class(data_id=data_id, data_dir=data_dir, **reader_kwargs)
 
         if var in self.cfg.model_cfg.get_entry(model_name).model_read_aux:
             aux_instructions = self.cfg.model_cfg.get_entry(model_name).model_read_aux[var]
