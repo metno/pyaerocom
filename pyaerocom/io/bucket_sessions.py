@@ -9,12 +9,12 @@ loaded zarr data still needs them.
 
 from __future__ import annotations
 
+import asyncio
 import atexit
 import logging
 from typing import Any
 
 import xarray as xr
-from fsspec.asyn import get_loop, sync  # type: ignore[import-untyped]
 from zarr.storage import FsspecStore
 
 from pyaerocom.io import bucket_access
@@ -63,24 +63,22 @@ def open_zarr_shared(fs: Any, path: str, **kwargs: Any) -> xr.Dataset:
     return xr.open_zarr(store, **kwargs)
 
 
-def _session_loop(fs: Any) -> Any:
-    """Event loop that owns the HTTP session of ``fs``, or None if it cannot be determined."""
-    http_session = getattr(getattr(fs._s3, "_endpoint", None), "http_session", None)  # noqa: SLF001
-    return getattr(getattr(http_session, "_session", None), "_loop", None)
-
-
 def _close_filesystem(fs: Any) -> None:
-    """Close the HTTP session of ``fs`` on the loop that created it.
+    """Close the aiohttp session of ``fs`` on the event loop that owns it.
 
-    zarr and fsspec may run their sessions on different loops, so the loop is taken from the
-    session itself. If that loop is no longer running, the connector is closed directly.
+    zarr and fsspec may run sessions on different loops, and awaiting the close from another
+    loop fails with "attached to a different loop", so the close is scheduled on the loop of
+    the session itself.
     """
-    session = fs._s3  # noqa: SLF001
-    loop = _session_loop(fs) or fs.loop or get_loop()
-    if loop.is_running():
-        sync(loop, session.__aexit__, None, None, None, timeout=CLOSE_TIMEOUT_SECONDS)
-    else:
-        fs.close_session(None, session)
+    http_session = getattr(getattr(fs._s3, "_endpoint", None), "http_session", None)  # noqa: SLF001
+    for session in list(getattr(http_session, "_sessions", {}).values()):
+        if session.closed:
+            continue
+        loop = session._loop  # noqa: SLF001
+        if loop.is_running():
+            asyncio.run_coroutine_threadsafe(session.close(), loop).result(CLOSE_TIMEOUT_SECONDS)
+        else:
+            loop.run_until_complete(session.close())
 
 
 def close_filesystems() -> None:
