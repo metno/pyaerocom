@@ -43,6 +43,10 @@ class ReadCmip7(GriddedReader):
             ``https://host/bucket/prefix`` (endpoint from the URL) or ``s3://bucket/prefix``
             (endpoint from the AWS environment, as for the EMEP reader).
             Ceph ``tenant:bucket`` names are supported.
+        stores: Alternative to ``data_dir`` for buckets: exact zarr store locations
+            (``s3://bucket/key.zarr`` or ``https://host/bucket/key.zarr``). Nothing is listed and
+            the stores must belong to one simulation. For ``s3://`` stores, the endpoint and
+            credentials come from :func:`pyaerocom.io.bucket_access.bucket_access`.
         is_bucket: Read zarr stores from a bucket. NetCDF files are only read locally.
         bucket_is_public: Use anonymous access. Otherwise the credentials come from the AWS
             environment variables (``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``, ...).
@@ -57,6 +61,7 @@ class ReadCmip7(GriddedReader):
         data_id: str | None = None,
         data_dir: str | None = None,
         *,
+        stores: list[str] | None = None,
         is_bucket: bool = False,
         bucket_is_public: bool = False,
         source_id: str | None = None,
@@ -68,6 +73,8 @@ class ReadCmip7(GriddedReader):
         if kwargs:
             logger.warning(f"Ignoring unsupported keyword arguments: {sorted(kwargs)}")
         self._data_id = data_id
+        assert data_dir is None or stores is None, "Give either data_dir or stores, not both"
+        assert stores is None or is_bucket, "stores is only supported with is_bucket=True"
         self._data_dir = data_dir
         self._is_bucket = is_bucket
         self._bucket_is_public = bucket_is_public
@@ -76,12 +83,13 @@ class ReadCmip7(GriddedReader):
         self.aux_requires = dict(AUX_REQUIRES)
         self.aux_funs = dict(AUX_FUNS)
         self._files: list[Cmip7File] = []
-        if data_dir is not None:
-            all_files = list_cmip7_files(data_dir, is_bucket, bucket_is_public)
+        location = stores if stores is not None else data_dir
+        if location is not None:
+            all_files = list_cmip7_files(location, is_bucket, bucket_is_public)
             self._files = select_simulation(all_files, source_id, experiment_id, variant_label)
             logger.info(
                 f"Reader for {data_id}: {len(self._files)} files of simulation "
-                f"{self._files[0].simulation} in {data_dir}"
+                f"{self._files[0].simulation} in {location}"
             )
 
     @property

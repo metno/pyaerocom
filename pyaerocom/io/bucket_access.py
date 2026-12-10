@@ -29,6 +29,11 @@ class _TenantS3FileSystem(s3fs.S3FileSystem):
     connect = sync_wrapper(set_session)
 
 
+def current_access() -> Mapping[str, dict[str, Any]]:
+    """Return the task-local S3 options (normalized store path to s3fs options) set so far."""
+    return _ACCESS.get()
+
+
 @contextmanager
 def bucket_access(sources: Mapping[str, dict[str, Any]]) -> Iterator[None]:
     """Provide exact-source s3fs options for an evaluation without global AWS state.

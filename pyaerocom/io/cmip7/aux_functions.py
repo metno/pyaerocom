@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import xarray as xr
 
 from pyaerocom.exceptions import DataDimensionError, DataCoverageError
-from pyaerocom.io.bucket_access import bucket_access
+from pyaerocom.io.bucket_access import bucket_access, current_access
 from pyaerocom.io.bucket_sessions import get_shared_filesystem, open_zarr_shared
 
 logger = logging.getLogger(__name__)
@@ -188,13 +188,15 @@ def get_filesystem(path: str, endpoint_url: str | None, public: bool) -> Any:
     Returns:
         The filesystem, reused for the same bucket and options and closed at exit.
     """
-    options = {path: {"endpoint_url": endpoint_url}} if endpoint_url else {}
+    options = dict(current_access())
+    if endpoint_url:
+        options[path] = {"endpoint_url": endpoint_url, **options.get(path, {})}
     with bucket_access(options):
         return get_shared_filesystem(path, public=public)
 
 
 def list_cmip7_files(
-    data_dir: str, is_bucket: bool = False, bucket_is_public: bool = False
+    data_dir: str | list[str], is_bucket: bool = False, bucket_is_public: bool = False
 ) -> list[Cmip7File]:
     """List the CMIP7 files (netcdf files and zarr stores) directly in a folder or bucket prefix.
 
@@ -202,7 +204,10 @@ def list_cmip7_files(
     in buckets and files with a frequency that pyaerocom does not support.
 
     Args:
-        data_dir: Local folder, or bucket location (see :func:`parse_data_location`).
+        data_dir: Local folder, or bucket location (see :func:`parse_data_location`). For buckets
+            it may also be a list of exact zarr store locations (``s3://bucket/key.zarr`` or
+            ``https://host/bucket/key.zarr``), which are used as given without listing; the
+            endpoint and credentials of ``s3://`` stores come from :func:`bucket_access`.
         is_bucket: Whether ``data_dir`` is a bucket.
         bucket_is_public: Use anonymous access to the bucket.
 
@@ -214,6 +219,9 @@ def list_cmip7_files(
     """
     start = time.perf_counter()
     endpoint: str | None = None
+    if isinstance(data_dir, list):
+        assert is_bucket, "A list of stores is only supported for buckets"
+        return _explicit_cmip7_stores(data_dir)
     if is_bucket:
         endpoint, path = parse_data_location(data_dir)
         fs = get_filesystem(path, endpoint, bucket_is_public)
@@ -239,6 +247,34 @@ def list_cmip7_files(
         raise FileNotFoundError(f"No CMIP7 files found in {data_dir} (entries: {len(paths)})")
     files.sort(key=lambda f: (f.variable, f.frequency, f.start_year, f.path))
     logger.info(f"Found {len(files)} CMIP7 files in {data_dir}")
+    return files
+
+
+def _explicit_cmip7_stores(locations: list[str]) -> list[Cmip7File]:
+    """Parse an explicit list of zarr store locations in buckets.
+
+    Args:
+        locations: Store locations, see :func:`list_cmip7_files`.
+
+    Returns:
+        Parsed stores, sorted like :func:`list_cmip7_files`.
+
+    Raises:
+        FileNotFoundError: If the list is empty.
+        ValueError: If a store does not follow the CMIP7 naming, is not zarr, or uses an
+            unsupported frequency (an explicit selection is never silently skipped).
+    """
+    if not locations:
+        raise FileNotFoundError("No CMIP7 stores given")
+    files: list[Cmip7File] = []
+    for location in locations:
+        endpoint, path = parse_data_location(location)
+        parsed = parse_cmip7_filename(path)
+        if parsed is None or parsed.suffix != ZARR_SUFFIX or parsed.ts_type is None:
+            raise ValueError(f"{path} is not a supported CMIP7 zarr store")
+        files.append(replace(parsed, endpoint_url=endpoint))
+    files.sort(key=lambda f: (f.variable, f.frequency, f.start_year, f.path))
+    logger.info(f"Using {len(files)} explicitly selected CMIP7 stores")
     return files
 
 

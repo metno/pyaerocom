@@ -11,6 +11,7 @@ import xarray as xr
 
 from pyaerocom.exceptions import DataCoverageError, DataDimensionError, VarNotAvailableError
 from pyaerocom.griddeddata import GriddedData
+from pyaerocom.io.bucket_access import bucket_access
 from pyaerocom.io.cmip7 import aux_functions
 from pyaerocom.io.cmip7.aux_functions import (
     add_dataarrays,
@@ -199,6 +200,38 @@ def test_reader_zarr_local_and_bucket(tmp_path: Path, monkeypatch: pytest.Monkey
     reader = ReadCmip7("test", str(tmp_path), is_bucket=True, bucket_is_public=True)
     assert reader.vars_provided == ["wetso4"]
     assert reader.read_var("wetso4").shape == (12, 5, 4)
+
+
+def test_reader_explicit_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root_fs = AsyncFileSystemWrapper(
+        fsspec.filesystem("dir", path="/", fs=fsspec.filesystem("file")), asynchronous=False
+    )
+    monkeypatch.setattr(aux_functions, "get_filesystem", lambda *a, **k: root_fs)
+    store = write(tmp_path, "wetso4", "zarr")
+    write(tmp_path, "wetbc", "zarr")  # in the folder but not selected
+    reader = ReadCmip7("test", stores=[f"s3://{store}"], is_bucket=True)
+    assert reader.vars_provided == ["wetso4"]
+    assert reader.read_var("wetso4").shape == (12, 5, 4)
+
+
+def test_reader_explicit_stores_rejects_bad_input(tmp_path: Path):
+    with pytest.raises(ValueError, match="not a supported CMIP7 zarr store"):
+        ReadCmip7("test", stores=["s3://bucket/other.zarr"], is_bucket=True)
+    with pytest.raises(FileNotFoundError):
+        ReadCmip7("test", stores=[], is_bucket=True)
+    with pytest.raises(AssertionError):
+        ReadCmip7("test", str(tmp_path), stores=["s3://b/x.zarr"], is_bucket=True)
+
+
+def test_get_filesystem_keeps_task_credentials(monkeypatch: pytest.MonkeyPatch):
+    factory = Mock()
+    monkeypatch.setattr("pyaerocom.io.bucket_access.s3fs.S3FileSystem", factory)
+    monkeypatch.setattr("pyaerocom.io.bucket_sessions._FILESYSTEMS", {})
+    options = {"s3://bucket/x.zarr": {"endpoint_url": "https://rgw.met.no", "key": "k"}}
+    with bucket_access(options):
+        get_filesystem("bucket/x.zarr", None, public=False)
+    assert factory.call_args.kwargs["key"] == "k"
+    assert factory.call_args.kwargs["endpoint_url"] == "https://rgw.met.no"
 
 
 def test_reader_aux_variable(nc_dir: Path):
