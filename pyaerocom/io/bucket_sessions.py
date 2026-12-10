@@ -71,8 +71,12 @@ def _close_filesystem(fs: Any) -> None:
     the session itself.
     """
     http_session = getattr(getattr(fs._s3, "_endpoint", None), "http_session", None)  # noqa: SLF001
-    for session in list(getattr(http_session, "_sessions", {}).values()):
-        if session.closed:
+    # Depending on the aiobotocore version, the sessions are kept in "_sessions" (a dict, possibly
+    # None before use) or "_session" (a single session)
+    sessions = list((getattr(http_session, "_sessions", None) or {}).values())
+    sessions.append(getattr(http_session, "_session", None))
+    for session in sessions:
+        if session is None or session.closed:
             continue
         loop = session._loop  # noqa: SLF001
         if loop.is_running():
