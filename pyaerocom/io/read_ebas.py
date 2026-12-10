@@ -37,6 +37,7 @@ from pyaerocom.aux_var_helpers import (
     make_proxy_PM,
     make_proxy_wetdep,
     make_proxy_emission,
+    make_proxy_with_units,
     change_name,
 )
 from pyaerocom.units import UnitConversionError
@@ -510,7 +511,7 @@ class ReadEbas(ReadUngriddedBase):
             make_proxy_PM, var_name="concpm25", new_var_name="proxyconcpm25w"
         ),
         "concec": partial(
-            make_proxy_emission, var_name="concCec", new_var_name="concec", units="ug m-3"
+            make_proxy_with_units, var_name="concCec", new_var_name="concec", units="ug m-3"
         ),
         # Task4063 Wet dep
         "proxywetec": partial(make_proxy_wetdep, var_name="concCec", new_var_name="proxywetec"),
@@ -595,87 +596,87 @@ class ReadEbas(ReadUngriddedBase):
         ),
         # Task4063 Other
         "proxylai": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="vmro3",
             new_var_name="proxylai",
             units="m2 m-2",
         ),
         "proxygstmax": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="vmro3",
             new_var_name="proxygstmax",
             units="cms-1",
         ),
         "proxygaerodyn": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="vmro3",
             new_var_name="proxygaerodyn",
             units="cms-1",
         ),
         "proxydiffo3": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="vmro3",
             new_var_name="proxydiffo3",
             units="cm2 s-1",
         ),
         # WP8
         "concocpm25": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="concocpm25",
             units="ug m-3",
         ),
         # WP8 EC PMF
         "proxyconcpoart": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcpoart",
             units="ug m-3",
         ),
         "proxyconcpoacbb": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcpoacbb",
             units="ug m-3",
         ),
         "proxyconcpoawf": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcpoawf",
             units="ug m-3",
         ),
         "proxyconcpoaoth": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcpoaoth",
             units="ug m-3",
         ),
         "proxyconcsoart": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcsoart",
             units="ug m-3",
         ),
         "proxyconcsoacbb": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcsoacbb",
             units="ug m-3",
         ),
         "proxyconcsoawf": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcsoawf",
             units="ug m-3",
         ),
         "proxyconcsoaoth": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcsoaoth",
             units="ug m-3",
         ),
         "proxyconcbsoa": partial(
-            make_proxy_emission,
+            make_proxy_with_units,
             var_name="concCocpm25",
             new_var_name="proxyconcbsoa",
             units="ug m-3",

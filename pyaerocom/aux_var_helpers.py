@@ -1018,6 +1018,23 @@ def make_proxy_emission(data, var_name, new_var_name, units="mg m-2 s-1"):
     return new_var_data
 
 
+def make_proxy_with_units(data, var_name, new_var_name, units):
+    """Make a proxy variable from `var_name` with a new name and new units.
+
+    The data and flags of `var_name` are reused unchanged. Only the name and
+    the units label of the variable are changed, so it can be used for any kind
+    of proxy (concentrations, mixing ratios, deposition, emissions, ...).
+    """
+    flags = data.data_flagged[var_name]
+    new_var_data = data[var_name]
+
+    data.var_info[new_var_name] = dict(data.var_info[var_name])
+    data.var_info[new_var_name]["units"] = units
+
+    data.data_flagged[new_var_name] = flags
+    return new_var_data
+
+
 def change_name(data, var_name, new_var_name):
 
     flags = data.data_flagged[var_name]
