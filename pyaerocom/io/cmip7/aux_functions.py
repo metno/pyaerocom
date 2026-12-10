@@ -16,7 +16,8 @@ from urllib.parse import urlsplit
 import xarray as xr
 
 from pyaerocom.exceptions import DataDimensionError, DataCoverageError
-from pyaerocom.io.bucket_access import bucket_access, get_bucket_filesystem
+from pyaerocom.io.bucket_access import bucket_access
+from pyaerocom.io.bucket_sessions import get_shared_filesystem, open_zarr_shared
 
 logger = logging.getLogger(__name__)
 
@@ -172,8 +173,12 @@ def parse_data_location(data_dir: str) -> tuple[str | None, str]:
     return None, data_dir.removeprefix("s3://").strip("/")
 
 
+#: Datasets opened from buckets, so that a file is opened only once.
+_BUCKET_DATASETS: dict[tuple[str, bool], xr.Dataset] = {}
+
+
 def get_filesystem(path: str, endpoint_url: str | None, public: bool) -> Any:
-    """Create the s3fs filesystem for a bucket path, supporting Ceph ``tenant:bucket`` names.
+    """Get the shared s3fs filesystem for a bucket path, supporting Ceph ``tenant:bucket`` names.
 
     Args:
         path: Bucket path ``bucket/prefix``.
@@ -181,11 +186,11 @@ def get_filesystem(path: str, endpoint_url: str | None, public: bool) -> Any:
         public: Use anonymous access. Otherwise credentials come from the AWS environment.
 
     Returns:
-        The filesystem. No secrets are logged.
+        The filesystem, reused for the same bucket and options and closed at exit.
     """
     options = {path: {"endpoint_url": endpoint_url}} if endpoint_url else {}
     with bucket_access(options):
-        return get_bucket_filesystem(path, public=public)
+        return get_shared_filesystem(path, public=public)
 
 
 def list_cmip7_files(
@@ -246,6 +251,16 @@ def _open_zarr(store: Any) -> xr.Dataset:
         return xr.open_zarr(store, consolidated=False)
 
 
+def _open_bucket_zarr(file: Cmip7File, public: bool) -> xr.Dataset:
+    """Open a zarr store in a bucket, keeping track of the filesystem zarr creates for it."""
+    fs = get_filesystem(file.path, file.endpoint_url, public)
+    try:
+        return open_zarr_shared(fs, file.path, consolidated=True)
+    except (KeyError, ValueError, FileNotFoundError):
+        logger.info("No consolidated metadata, reading non-consolidated")
+        return open_zarr_shared(fs, file.path, consolidated=False)
+
+
 def open_cmip7_dataset(
     file: Cmip7File, is_bucket: bool = False, bucket_is_public: bool = False
 ) -> xr.Dataset:
@@ -261,8 +276,10 @@ def open_cmip7_dataset(
     """
     logger.info(f"Opening {file.path} (bucket={is_bucket})")
     if is_bucket:
-        fs = get_filesystem(file.path, file.endpoint_url, bucket_is_public)
-        return _open_zarr(fs.get_mapper(file.path))
+        key = (file.path, bucket_is_public)
+        if key not in _BUCKET_DATASETS:
+            _BUCKET_DATASETS[key] = _open_bucket_zarr(file, bucket_is_public)
+        return _BUCKET_DATASETS[key]
     if file.suffix == ZARR_SUFFIX:
         return _open_zarr(file.path)
     return xr.open_dataset(file.path, chunks={})

@@ -12,7 +12,7 @@ from pyaerocom import const
 from pyaerocom.exceptions import DataCoverageError, VarNotAvailableError
 from pyaerocom.griddeddata import GriddedData
 from pyaerocom.io.gridded_reader import GriddedReader
-from pyaerocom.io.bucket_access import get_bucket_filesystem
+from pyaerocom.io.bucket_sessions import get_shared_filesystem, open_zarr_shared
 from pyaerocom.projection_information import ProjectionInformation
 from pyaerocom.units.datetime import get_highest_resolution
 from pyaerocom.units.helpers import get_standard_unit
@@ -50,8 +50,8 @@ logger = logging.getLogger(__name__)
 
 
 def _bucket_fs(bucket_is_public: bool, source: str = ""):
-    """Create the s3fs filesystem used for buckets (anonymous access if the bucket is public)."""
-    return get_bucket_filesystem(source, public=bucket_is_public)
+    """Get the shared s3fs filesystem used for buckets (anonymous access if the bucket is public)."""
+    return get_shared_filesystem(source, public=bucket_is_public)
 
 
 def _bucket_path(path: str) -> str:
@@ -65,11 +65,11 @@ def _open_dataset(
     """Lazily open a netcdf file, or a Zarr store if ``is_bucket`` is True."""
     if not is_bucket:
         return xr.open_dataset(path, **kwargs)
-    mapper = _bucket_fs(bucket_is_public, path).get_mapper(_bucket_path(path))
+    fs = _bucket_fs(bucket_is_public, path)
     try:
-        return xr.open_zarr(mapper, consolidated=True, **kwargs)
+        return open_zarr_shared(fs, _bucket_path(path), consolidated=True, **kwargs)
     except (KeyError, ValueError):  # stores without consolidated metadata
-        return xr.open_zarr(mapper, consolidated=False, **kwargs)
+        return open_zarr_shared(fs, _bucket_path(path), consolidated=False, **kwargs)
 
 
 class ReadMscwCtm(GriddedReader):

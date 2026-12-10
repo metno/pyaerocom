@@ -102,6 +102,7 @@ def test_parse_data_location(data_dir: str, expected: tuple[str | None, str]):
 def test_get_filesystem_endpoint_and_public(monkeypatch: pytest.MonkeyPatch):
     factory = Mock()
     monkeypatch.setattr("pyaerocom.io.bucket_access.s3fs.S3FileSystem", factory)
+    monkeypatch.setattr("pyaerocom.io.bucket_sessions._FILESYSTEMS", {})
     get_filesystem("bucket/x.zarr", "https://rgw.met.no", public=True)
     assert factory.call_args.kwargs["endpoint_url"] == "https://rgw.met.no"
     assert factory.call_args.kwargs["anon"] is True
