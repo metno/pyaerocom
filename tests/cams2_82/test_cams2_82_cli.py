@@ -54,6 +54,8 @@ def test_make_config(dummy_vpro_files, tmp_path):
         model_path=tmp_path,
         eea_path=tmp_path,
         icos_path=tmp_path,
+        airnow_path=tmp_path,
+        cnemc_path=tmp_path,
         aeronet_path=tmp_path,
         openaq_path=tmp_path,
         vprofiles_path=tmp_path,
