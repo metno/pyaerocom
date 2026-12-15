@@ -780,7 +780,7 @@ class ReadGridded(GriddedReader):
                         info["year"],
                         info["ts_type"],
                         info["vert_code"],
-                        self.data_id,
+                        info["data_id"],
                         model,
                         meteo,
                         experiment,
@@ -968,7 +968,9 @@ class ReadGridded(GriddedReader):
         if data_id is None:
             data_id_cond = df.name.isin(df.name.values)
         else:
-            data_id_cond = df.name == data_id
+            # The file's model part (e.g. bucket stores) or its full data ID, which may
+            # itself contain "_" (e.g. AEROCOM-MEAN-2x3_AP3-CTRL, NorESM2-met2010_CTRL-AP3)
+            data_id_cond = (df.name == data_id) | (df.data_id == data_id)
 
         return df.loc[
             (var_cond)

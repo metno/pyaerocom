@@ -255,3 +255,26 @@ def test_read_vars(reader_reanalysis: ReadGridded):
 def test_read_climatology_file(reader_tm5: ReadGridded):
     data = reader_tm5.read_var("abs550aer", start=9999)
     assert isinstance(data, GriddedData)
+
+
+@pytest.mark.parametrize("data_id", ["AEROCOM-MEAN-2x3_AP3-CTRL", "NorESM2-met2010_CTRL-AP3", "MODEL"])
+def test_read_var_data_id_with_underscore(tmp_path: Path, data_id: str):
+    import xarray as xr
+
+    data = xr.Dataset(
+        {"od550aer": (("time", "lat", "lon"), np.ones((12, 2, 2)))},
+        coords={
+            "time": np.arange("2010-01", "2011-01", dtype="datetime64[M]"),
+            "lat": [-10.0, 10.0],
+            "lon": [0.0, 20.0],
+        },
+    )
+    data.od550aer.attrs["units"] = "1"
+    data.lat.attrs.update(standard_name="latitude", units="degrees_north")
+    data.lon.attrs.update(standard_name="longitude", units="degrees_east")
+    data.time.attrs["standard_name"] = "time"
+    data.to_netcdf(tmp_path / f"aerocom3_{data_id}_od550aer_Column_2010_monthly.nc")
+
+    reader = ReadGridded(data_id=data_id, data_dir=str(tmp_path))
+    result = reader.read_var("od550aer", start="2010-01-01", stop="2010-12-31", ts_type="monthly")
+    assert result.shape == (12, 2, 2)
