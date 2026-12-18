@@ -540,6 +540,8 @@ class ModelMapsEngine(ProcessingEngine, DataImporter):
         self, name: str, var: str, dates: list[int], data: xr.Dataset
     ):  # pragma: no cover
         maps_freq = str(self._get_maps_freq())
+        lat_name = "latitude" if "latitude" in data.dims else "lat"
+        lon_name = "longitude" if "longitude" in data.dims else "lon"
         if name in self.cfg.obs_cfg.keylist():
             with self.avdb.lock():
                 timeseries = self.avdb.get_timeseries(
@@ -564,7 +566,7 @@ class ModelMapsEngine(ProcessingEngine, DataImporter):
                     timeseries[model_name].setdefault(maps_freq + "_date", dates)
                     timeseries[model_name].setdefault(
                         maps_freq + "_obs",
-                        list(round_floats(data.mean(dim=("latitude", "longitude")).values)),
+                        list(round_floats(data.mean(dim=(lat_name, lon_name)).values)),
                     )
 
                     timeseries[model_name].setdefault("obs_var", var)
@@ -614,9 +616,10 @@ class ModelMapsEngine(ProcessingEngine, DataImporter):
 
                     timeseries.setdefault(name, {})
                     timeseries[name].setdefault(maps_freq + "_date", dates)
+
                     timeseries[name].setdefault(
                         maps_freq + "_mod",
-                        list(round_floats(data.mean(dim=("latitude", "longitude")).values)),
+                        list(round_floats(data.mean(dim=(lat_name, lon_name)).values)),
                     )
                     timeseries[name].setdefault("station_name", "ALL")
                     timeseries[name].setdefault("pyaerocom_version", __version__)
