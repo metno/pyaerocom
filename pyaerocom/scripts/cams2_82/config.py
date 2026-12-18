@@ -152,6 +152,21 @@ ICOS_SPECIES = [
 
 EPROFILE_SPECIES = ["ec1064aer"]
 
+AIRNOW_SPECIES = [
+    "concno2",
+    "conco3",
+    "vmrco",
+    "concpm10",
+    "concpm25",
+]
+
+CNEMC_SPECIES = [
+    "concno2",
+    "conco3",
+    "vmrco",
+    "concpm10",
+    "concpm25",
+]
 
 # def get_ignore_list(species):
 #     return ignore_id_dict[species] if species in ignore_id_dict else ["NO0042*"]
@@ -300,6 +315,72 @@ def make_ICOS_entry(
         web_interface_name="ICOS",
         obs_data_dir=str(obs_path),
         obs_vars=ICOS_SPECIES,
+        obs_vert_type="Surface",
+        ts_type="hourly",
+        obs_filters=BASE_FILTER,
+    )
+
+def make_AirNow_entry(
+    start_date: datetime,
+    end_date: datetime,
+    obs_path: Path,
+) -> dict:
+    filters = {
+        "time_bounds": {
+            "startend_include": [
+                [
+                    start_date.strftime("%Y-%m-%d %H:%M:%S"),
+                    end_date.strftime("%Y-%m-%d %H:%M:%S"),
+                ]
+            ]
+        },
+        "variables": {
+            "include": [
+                "PM10_density",
+                "PM2p5_density",
+                "NO2_volume_mixing_ratio",
+                "O3_volume_mixing_ratio",
+                "CO_volume_mixing_ratio",
+            ]
+        },
+    }
+    post_processing = [
+        "conco3_from_vmro3",
+        "concno2_from_vmrno2"
+    ]
+    data_id = "harp"
+    config_harp = PyaroConfig(
+        name="airnow",
+        reader_id=data_id,
+        filename_or_obj_or_url=obs_path,
+        filters=filters,
+        name_map={"PM2p5_density": "concpm25","PM10_density": "concpm10","NO2_volume_mixing_ratio": "vmrno2","O3_volume_mixing_ratio": "vmro3","CO_volume_mixing_ratio": "vmrco",},
+        post_processing=post_processing
+    )
+    return dict(
+        obs_id=config_harp.name,
+        web_interface_name="AirNow",
+        pyaro_config=config_harp,
+        obs_data_dir=str(obs_path),
+        obs_vars=AIRNOW_SPECIES,
+        read_opts_ungridded={},
+        obs_vert_type="Surface",
+        ts_type="hourly",
+        obs_filters=BASE_FILTER,
+    )
+
+
+def make_CNEMC_entry( # built-in pyaerocom readerm, tested also the pyaro harp reader and it is too slow
+    start_date: datetime,
+    end_date: datetime,
+    obs_path: Path,
+) -> dict:
+
+    return dict(
+        obs_id="CNEMC",
+        web_interface_name="CNEMC",
+        obs_data_dir=str(obs_path),
+        obs_vars=CNEMC_SPECIES,
         obs_vert_type="Surface",
         ts_type="hourly",
         obs_filters=BASE_FILTER,

@@ -22,6 +22,10 @@ def vmro3_from_ds(ds: xr.Dataset) -> xr.DataArray:
     return conc_to_vmr(ds["conco3"], vmr="vmro3")
 
 
+def vmrco_from_ds(ds: xr.Dataset) -> xr.DataArray:
+    return conc_to_vmr(ds["concco"], vmr="vmrco")
+
+
 def vmro3max_from_ds(ds: xr.Dataset) -> xr.DataArray:
     return conc_to_vmr(ds["conco3"], vmr="vmro3max")
 
