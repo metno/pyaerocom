@@ -135,6 +135,14 @@ TRANSFORMATIONS = {
         OUT_VARNAME="vmro3",
         NOTE="The vmro3_from_conco3 transform is only valid at T=20C, p=1013hPa",
     ),
+    "conco3_from_vmro3": VariableScaling(
+        REQ_VAR="vmro3",
+        IN_UNIT="ppb",
+        OUT_UNIT="µg m-3",
+        SCALING_FACTOR=1.9957,  # 20C and 1013 hPa
+        OUT_VARNAME="conco3",
+        NOTE="The conco3_from_vmro3 transform is only valid at T=20C, p=1013hPa",
+    ),
     "vmro3max_from_conco3": VariableScaling(  # Requires `resample_how`
         REQ_VAR="conco3",
         IN_UNIT="µg m-3",
@@ -151,6 +159,14 @@ TRANSFORMATIONS = {
         OUT_VARNAME="vmrno2",
         NOTE="The vmrno2_from_concno2 transform is only valid at T=20C, p=1013hPa",
     ),
+    "concno2_from_vmrno2": VariableScaling(
+        REQ_VAR="vmrno2",
+        IN_UNIT="ppb",
+        OUT_UNIT="ug m-3",
+        SCALING_FACTOR=1.9125,  # 20C and 1013 hPa
+        OUT_VARNAME="concno2",
+        NOTE="The concno2_from_vmrno2 transform is only valid at T=20C, p=1013hPa",
+    ),
     "vmrso2_from_concso2": VariableScaling(
         REQ_VAR="concso2",
         IN_UNIT="ug m-3",
@@ -166,6 +182,14 @@ TRANSFORMATIONS = {
         SCALING_FACTOR=0.8589,  # 20C and 1013 hPa
         OUT_VARNAME="vmrco",
         NOTE="The vmrco_from_concco transform is only valid at T=20C, p=1013hPa",
+    ),
+    "concco_from_vmrco": VariableScaling(
+        REQ_VAR="vmrco",
+        IN_UNIT="ppb",
+        OUT_UNIT="ug m-3",
+        SCALING_FACTOR=1.1642,  # 20C and 1013 hPa
+        OUT_VARNAME="concco",
+        NOTE="The concco_from_vmrco transform is only valid at T=20C, p=1013hPa",
     ),
     "vmrox_from_vmrno2_vmro3": VariableCombiner(
         REQ_VARS=("vmrno2", "vmro3"),
