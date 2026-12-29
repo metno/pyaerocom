@@ -268,6 +268,9 @@ class ReadMscwCtm(GriddedReader):
         # changed
         self._private = self._PrivateFields()
 
+        # Each model can override the inputs and functions via model_read_aux.
+        self.AUX_REQUIRES = deepcopy(self.AUX_REQUIRES)
+        self.AUX_FUNS = self.AUX_FUNS.copy()
         self.var_map = emep_variables()
         if "emep_vars" in kwargs:
             # Allows replacing the var map instead of updating the default map.
@@ -929,7 +932,7 @@ class ReadMscwCtm(GriddedReader):
         return units
 
     def add_aux_compute(self, var_name: str, vars_required: list[str] | str, fun: Callable):
-        """Register new variable to be computed
+        """Register a variable computation for this reader only.
 
         Parameters
         ----------

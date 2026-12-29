@@ -727,7 +727,8 @@ class Colocator:
                 f"Require keys vars_required and fun in dict, got {info}"
             )
         try:
-            self.model_reader.add_aux_compute(var_name=model_var, **info)
+            for reader in self.model_readers:
+                reader.add_aux_compute(var_name=model_var, **info)
         except DataCoverageError:
             return False
         return True
@@ -787,7 +788,7 @@ class Colocator:
 
         all_ok = True
         muv = self.colocation_setup.model_use_vars
-        modreader = self.model_reader
+        modreader = self.model_readers[0]
         for ovar in self.colocation_setup.obs_vars:
             mvar = muv.get(ovar, ovar)
 
