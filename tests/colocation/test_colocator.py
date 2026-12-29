@@ -483,6 +483,29 @@ def test_colocator__check_add_model_read_aux(setup):
     assert col2._check_add_model_read_aux("od550aer")
 
 
+def test_model_read_aux_applies_to_every_model_directory(tmp_path: Path):
+    folders = [tmp_path / "east", tmp_path / "west"]
+    for folder in folders:
+        folder.mkdir()
+        (folder / "Base_month.nc").touch()
+    coarse = "od550gt1aer"
+    setup = ColocationSetup(
+        model_id="EMEP",
+        model_data_dir=[str(folder) for folder in folders],
+        gridded_reader_id={"model": "ReadMscwCtm"},
+        obs_vars=(coarse,),
+        model_read_aux={
+            coarse: dict(
+                vars_required=["od550aer", "od550lt1aer"], fun=lambda total, fine: total - fine
+            )
+        },
+    )
+    col = Colocator(setup)
+    assert col._find_var_matches() == {coarse: coarse}
+    assert len(col.model_readers) == 2
+    assert all(reader.has_var(coarse) for reader in col.model_readers)
+
+
 def test_colocator_with_obs_data_dir_ungridded(setup):
     setup["obs_id"] = "AeronetSunV3L2Subset.daily"
     setup["model_id"] = "TM5-met2010_CTRL-TEST"

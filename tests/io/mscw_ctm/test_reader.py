@@ -574,6 +574,20 @@ def test_add_aux_compute(tmp_path: Path):
     assert data.var_name == new_var_name
 
 
+def test_aux_compute_override_is_local_to_one_reader(tmp_path: Path):
+    root = emep_data_path(tmp_path, "month", {"concno3c": "ug m-3", "concno3f": "ug m-3"})
+    data_dir = str(root / "2017")
+    original = ReadMscwCtm(data_dir=data_dir)
+
+    # This model supplies one nitrate field. EMEP adds the coarse and fine fields.
+    model = ReadMscwCtm(data_dir=data_dir, emep_vars={"model_no3": original.var_map["concno3c"]})
+    model.add_aux_compute("concno3", "model_no3", lambda total: total)
+    assert model.read_var("concno3", "monthly").cube.data.mean() == pytest.approx(1)
+
+    for reader in (original, ReadMscwCtm(data_dir=data_dir)):
+        assert reader.read_var("concno3", "monthly").cube.data.mean() == pytest.approx(2)
+
+
 def test_emep_vars():
     new_var_name = "concno3"
     new_mapping = "SURF_ug_NO3_C"
