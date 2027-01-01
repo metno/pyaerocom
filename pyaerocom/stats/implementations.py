@@ -25,8 +25,7 @@ def stat_mb(data: np.ndarray, ref_data: np.ndarray, weights: np.ndarray | None) 
     """
     Mean bias implementation.
     """
-    difference = data - ref_data
-    return sum(difference, weights=weights) / len(data)
+    return np.average(data - ref_data, weights=weights)
 
 
 def stat_nmb(data: np.ndarray, ref_data: np.ndarray, weights: np.ndarray | None) -> np.float64:
@@ -68,7 +67,7 @@ def stat_fge(data: np.ndarray, ref_data: np.ndarray, weights: np.ndarray | None)
     if np.all(np.isnan(difference)):
         return np.nan
 
-    return 2 / len(data) * sum(np.abs(difference / (data + ref_data)), weights=weights)
+    return 2 * np.average(np.abs(difference / (data + ref_data)), weights=weights)
 
 
 @ignore_warnings(

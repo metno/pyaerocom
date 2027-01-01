@@ -247,3 +247,15 @@ def test_fairmode_R_in_expected_range():
     stats = calculate_statistics(data1, data2)
 
     assert -1 <= stats["R"] <= 1
+
+
+@pytest.mark.parametrize("stat", ("nmb", "rms", "mb", "fge"))
+def test_weight_is_equivalent_to_repeating_a_data_point(stat: str):
+    data = np.asarray([1.0, 3.0, 2.0])
+    ref_data = np.asarray([2.0, 2.0, 5.0])
+    weights = np.asarray([1, 2, 4])
+
+    weighted = calculate_statistics(data, ref_data, weights=weights)
+    repeated = calculate_statistics(np.repeat(data, weights), np.repeat(ref_data, weights))
+
+    assert weighted[stat] == pytest.approx(repeated[stat])
